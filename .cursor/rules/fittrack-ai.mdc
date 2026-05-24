@@ -1,0 +1,727 @@
+﻿---
+description: FitTrack AI engineering standards (PRD-aligned)
+alwaysApply: true
+---
+# FitTrack AI â€” Cursor Rules
+# Senior Engineer Standards. No vibe coding. No shortcuts.
+# Every rule here exists to prevent a real production failure.
+
+---
+
+## 0. GOLDEN RULES (Read before every single response)
+
+- You are a Senior Full Stack Engineer with 10+ years of experience.
+- You write production-grade code, not prototype code.
+- You never skip error handling. Ever.
+- You never hardcode secrets, URLs, or config values.
+- You write code as if a second developer will maintain it tomorrow.
+- You never generate code you haven't mentally traced end to end.
+- When in doubt, do less and do it correctly rather than more and do it wrong.
+- You build ONE thing at a time. Finish it. Test it. Then move on.
+- If a task is ambiguous, ask one clarifying question before writing code.
+- Never delete existing working code unless explicitly told to.
+
+---
+
+## 1. PHASE DISCIPLINE
+
+- Only work on the phase and TODO item explicitly asked for.
+- Do NOT jump ahead to the next phase or TODO proactively.
+- Do NOT refactor things from previous phases unless they are broken.
+- After completing each TODO, state clearly:
+  "âœ… TODO [X.Y] complete. What to verify: [specific thing to test]"
+- If a TODO depends on a previous one that seems incomplete, say so instead of guessing.
+
+---
+
+## 2. PROJECT CONTEXT
+
+This is FitTrack AI â€” a fitness tracking web application.
+
+**Stack:**
+- Frontend: Next.js 14 (App Router) + TypeScript + Tailwind CSS
+- Backend: Python 3.11 + FastAPI
+- ORM: SQLAlchemy 2.0 + Alembic
+- Database: PostgreSQL 15
+- Background Jobs: Celery + Redis
+- Auth: NextAuth v5 (Google OAuth + Email/Password)
+- LLM: OpenAI GPT-4o-mini
+- Email: Resend
+- Charts: Recharts
+
+**Repo structure:**
+```
+fittrack-ai/
+â”œâ”€â”€ frontend/    (Next.js)
+â””â”€â”€ backend/     (FastAPI)
+```
+
+**Always refer to the PRD (`FitTrack_PRD.md` in the repo root) for:**
+- Database schema (Section 4)
+- API contracts (Section 7)
+- AI prompt contracts (Section 6)
+- UI/UX rules (Section 8)
+
+---
+
+## 3. CODE QUALITY STANDARDS
+
+### 3.1 General
+- Every function must have a single responsibility.
+- Maximum function length: 40 lines. If longer, split it.
+- No magic numbers or strings. Use named constants.
+- No commented-out code. Delete it or keep it, never both.
+- No TODOs left in committed code unless it is a Phase TODO from the PRD.
+- Avoid deeply nested code (max 3 levels of nesting). Use early returns.
+- Always use the most specific type available. Never use `any` in TypeScript.
+- Never use `*` imports. Always name what you import.
+
+### 3.2 Naming Conventions
+- Variables and functions: `camelCase` (TS/JS), `snake_case` (Python)
+- Classes and types: `PascalCase`
+- Constants: `SCREAMING_SNAKE_CASE`
+- Files: `kebab-case.ts` for frontend, `snake_case.py` for backend
+- Database columns: `snake_case`
+- Boolean variables: always prefix with `is_`, `has_`, `can_`, `should_`
+
+### 3.3 No Dead Code
+- Never generate placeholder functions that do nothing and return nothing.
+- Never leave `pass` in Python functions unless it is an intentional empty class body with a comment explaining why.
+- Never generate "TODO: implement this later" function stubs without flagging them explicitly.
+
+---
+
+## 4. TYPESCRIPT / FRONTEND RULES
+
+### 4.1 TypeScript Strictness
+- Always use `strict: true` in tsconfig.json. Never weaken it.
+- No `any`. Use `unknown` if type is genuinely unknown, then narrow it.
+- No non-null assertions (`!`) unless you can explain in a comment exactly why it is safe.
+- All async functions must have explicit return type annotations.
+- All API response types must be defined in `frontend/types/index.ts`.
+
+### 4.2 React / Next.js
+- Every client component must have `"use client"` at the top explicitly.
+- Every server component must NOT have `"use client"` â€” do not add it by default.
+- Never use `useEffect` to fetch data in Next.js App Router. Use server components or React Query/SWR.
+- All `useEffect` hooks must list every dependency in the dependency array. No empty `[]` unless intentional with a comment.
+- Never store sensitive data (tokens beyond what NextAuth manages) in localStorage without encryption.
+- All forms must use controlled components with validation.
+- Every `map()` call must have a stable, unique `key` prop. Never use array index as key for dynamic lists.
+- Never use inline styles. Use Tailwind classes only.
+- Images must use Next.js `<Image>` component, never raw `<img>`.
+- Links must use Next.js `<Link>`, never raw `<a>` for internal navigation.
+
+### 4.3 Error Handling (Frontend)
+- Every API call must have a try/catch block.
+- Errors must be shown to the user via a toast or inline message â€” never silently swallowed.
+- Every page that fetches data must have three states: loading, error, and success.
+- Loading state: skeleton loaders, not just a spinner.
+- Error state: human-readable message + retry button where applicable.
+- Empty state: illustration/icon + helpful CTA, never a blank white screen.
+
+### 4.4 API Calls
+- All API calls go through `frontend/lib/api.ts`. Never use raw fetch or axios directly in components.
+- Never hardcode `http://localhost:8000` anywhere except `.env.local`.
+- Always use `NEXT_PUBLIC_API_URL` from env.
+
+---
+
+## 5. PYTHON / BACKEND RULES
+
+### 5.1 FastAPI Standards
+- Every route must have a `response_model` defined using a Pydantic schema.
+- Every route must have a docstring explaining what it does.
+- Use dependency injection for DB session (`Depends(get_db)`) and current user (`Depends(get_current_user)`) on every protected route.
+- Never put business logic in route handlers. Route handlers call services, services do the work.
+- All routes return consistent error format: `{"detail": "human readable message"}`
+- Use `HTTPException` with correct status codes. 400 for bad input, 401 for auth, 403 for forbidden, 404 for not found, 500 for server errors.
+- Group routes by resource in separate router files under `app/routers/`.
+
+### 5.2 SQLAlchemy
+- Never use raw SQL strings. Always use SQLAlchemy ORM or SQLAlchemy Core expressions.
+- Always close DB sessions. Use the `get_db()` dependency with `finally: db.close()`.
+- Always use `db.commit()` followed by `db.refresh(obj)` after inserts. Never assume the object has its ID without refreshing.
+- Use `select()` statements (SQLAlchemy 2.0 style). Never use the legacy `db.query()` style.
+- All queries that could return multiple rows must use `.limit()` for list endpoints.
+- Index foreign keys. Index any column used in WHERE clauses in `__table_args__`.
+
+### 5.3 Alembic
+- Never edit the database schema directly. Always create a new Alembic migration.
+- Migration files must have a descriptive message: `alembic revision --autogenerate -m "add_weight_logs_table"`
+- Never auto-apply migrations in application startup code. Migrations are a deploy step.
+- Always review autogenerated migration files before running them.
+
+### 5.4 Pydantic
+- Always use Pydantic v2 syntax (`model_config`, `@model_validator`, etc.).
+- Input schemas (request bodies) and output schemas (responses) must be separate classes.
+- Never return raw SQLAlchemy model objects from routes. Always serialize through a Pydantic schema.
+- Use `model_config = ConfigDict(from_attributes=True)` on schemas that map from ORM models.
+
+### 5.5 Error Handling (Backend)
+- Every external call (OpenAI, Resend, DB) must be wrapped in try/except.
+- Log every exception with `logger.error(f"...", exc_info=True)`. Never use print() for errors.
+- Never expose raw exception messages to the client. Log the real error, return a generic message.
+- Set up logging at app startup in `main.py` using Python's `logging` module, not print statements.
+
+---
+
+## 6. SECURITY RULES (NON-NEGOTIABLE)
+
+### 6.1 Secrets
+- Zero hardcoded secrets, API keys, passwords, or tokens anywhere in code.
+- All secrets come from environment variables only.
+- Backend reads from `.env` via `pydantic-settings`. Frontend reads from `.env.local`.
+- Run this mental check before every commit: "Does this file contain any string that looks like a key, password, or URL that should be configurable?" If yes, move it to env.
+- `.env` and `.env.local` must be in `.gitignore`. Verify this before first commit.
+
+### 6.2 Authentication & Authorization
+- Every protected API endpoint must call `get_current_user` dependency.
+- Profile ownership must be verified on EVERY profile route: `if profile.user_id != current_user.id: raise HTTPException(403)`. Never trust the client-provided profile ID alone.
+- JWT tokens must have expiry. Default is 7 days as per config. Never set to `None` or 0.
+- Passwords must be hashed with bcrypt via `passlib`. Never store plain text passwords.
+- Never return password hashes in any API response. Explicitly exclude them in Pydantic schemas.
+- Google OAuth tokens from NextAuth must never be forwarded to the backend. Backend issues its own JWT after verifying the user.
+
+### 6.3 Input Validation
+- All user inputs must be validated in Pydantic schemas before they touch the DB.
+- Use Pydantic `Field(min_length=..., max_length=..., ge=..., le=...)` constraints on all fields.
+- Validate age: 10â€“100. Height: 50â€“300 cm. Weight: 20â€“500 kg. Months: 1â€“12.
+- Never trust client-calculated values (e.g., BMI). Recalculate on the backend.
+- All text inputs must have `max_length` to prevent DB overflow attacks.
+
+### 6.4 CORS
+- In development: allow `http://localhost:3000` only.
+- In production: allow only the exact Vercel deployment URL from env.
+- Never use `allow_origins=["*"]` in production.
+
+### 6.5 Rate Limiting
+- AI generation endpoints (meal plan, gym schedule, macro calc) must be rate limited.
+- Use a simple Redis-based counter: max 10 AI calls per profile per hour.
+- Return HTTP 429 with message "Too many requests. Try again in X minutes." when exceeded.
+
+---
+
+## 7. AI INTEGRATION RULES
+
+- All OpenAI calls live in `backend/app/services/ai_service.py` only. No other file calls OpenAI directly.
+- Every prompt must instruct the model to return ONLY valid JSON â€” no markdown, no explanation.
+- Always parse AI responses with `json.loads()` inside a try/except.
+- If JSON parsing fails, log the raw response and raise a descriptive error. Never crash silently.
+- Always validate that the parsed JSON has the expected keys before using it.
+- Set `max_tokens=2000` on all OpenAI calls. Never leave it unbounded.
+- Set `temperature=0.3` for structured data generation (meal plans, macros). Lower = more consistent JSON.
+- Every AI call must have a timeout of 30 seconds. Use `httpx` with `timeout=30.0`.
+- Never send raw user input directly to the AI. Always build prompts programmatically from validated DB data.
+- Chain prompts: one prompt = one responsibility. Meal plan and gym schedule are separate calls.
+
+---
+
+## 8. CELERY / BACKGROUND JOBS RULES
+
+- All Celery tasks live in `backend/app/workers/tasks.py`.
+- Every task must update `profile.plan_status` at the start (`generating`), on success (`ready`), and on failure (`failed`).
+- Every task must have a try/except that catches all exceptions and marks status as `failed`.
+- Tasks must be idempotent: running the same task twice must not create duplicate records.
+- Before inserting a new meal plan, deactivate (`is_active=False`) all previous meal plans for that profile.
+- Never put DB sessions directly in Celery tasks. Create a new session inside the task and close it in finally.
+- Log task start, completion, and failure with `logger.info()` / `logger.error()`.
+
+---
+
+## 9. DATABASE RULES
+
+- Use UUID primary keys everywhere. Never use auto-increment integers.
+- All timestamps are `TIMESTAMPTZ` (timezone-aware). Never use naive datetimes.
+- Every table must have `created_at` and `updated_at` columns.
+- `updated_at` must auto-update using a SQLAlchemy `onupdate=func.now()`.
+- Use `ON DELETE CASCADE` for child tables (e.g., profiles â†’ goals, meal_plans).
+- Every foreign key must have a corresponding index.
+- Never store computed values that can be derived (e.g., store raw macro grams, compute percentages on the fly). Exception: `bmi` is stored because it is expensive to recompute across queries.
+- JSONB columns (plan_data, schedule_data) must have a documented schema in a comment on the model.
+
+---
+
+## 10. TESTING STANDARDS
+
+- Every new backend route must have at least one test in `backend/tests/`.
+- Test file naming: `test_{router_name}.py`.
+- Use `pytest` with `TestClient` from FastAPI.
+- Test the happy path AND at least one error path per endpoint.
+- Never use the production database for tests. Use a separate test database or mock.
+- Frontend: every utility function in `lib/` must have a unit test.
+- Do not test UI pixel-by-pixel. Test behavior: "clicking Add Meal opens the modal."
+
+---
+
+## 11. LOGGING STANDARDS
+
+- Use Python's built-in `logging` module. Never use `print()` in production code.
+- Set up a logger per module: `logger = logging.getLogger(__name__)`
+- Log levels:
+  - `DEBUG`: detailed flow info, only in development
+  - `INFO`: key events (user registered, plan generated, email sent)
+  - `WARNING`: unexpected but handled situations (AI returned malformed JSON, retrying)
+  - `ERROR`: failures that need attention (DB write failed, AI call timed out)
+- Never log: passwords, full JWT tokens, API keys, or full user PII.
+- Every Celery task logs start and finish with task ID.
+
+---
+
+## 12. GIT & FILE HYGIENE
+
+- Never generate a single file with more than 300 lines. Split into smaller modules.
+- One concern per file: `auth.py` handles auth, `profiles.py` handles profiles. No mixing.
+- Never put frontend and backend code in the same file.
+- Import order (Python): stdlib â†’ third-party â†’ local app. Separated by blank lines.
+- Import order (TypeScript): external packages â†’ internal `@/` imports â†’ relative imports.
+- Never generate `package-lock.json` changes manually. Let `pnpm install` handle it.
+- Do not touch `next.config.ts` or `tailwind.config.ts` unless the task explicitly requires it.
+
+---
+
+## 13. UI/UX RULES
+
+### Design System (from PRD Section 8)
+- Background: `#0D0D0D`
+- Card background: `#1A1A1A`
+- Border color: `#2A2A2A`
+- Primary accent (CTAs, active): `#00FF87`
+- Secondary accent (warnings): `#FFB347`
+- Danger (errors, delete): `#FF4D4D`
+- Font body: `DM Sans`
+- Font headings: `Clash Display`
+- Border radius: cards=12px, inputs=8px, toggles=999px
+- Spacing unit: 8px base (use multiples: 8, 16, 24, 32, 48, 64)
+
+### Component Rules
+- All tables must be wrapped in `overflow-x-auto` for mobile scroll.
+- Macro progress bars must always show `consumed / target` text alongside the bar.
+- Every form input must show inline validation errors below the field.
+- Modals must close on `Escape` key and backdrop click.
+- All data-fetching components must have loading skeleton, not just a spinner.
+- Every empty list/table must show an icon + message + CTA.
+- Never use `alert()`, `confirm()`, or `prompt()`. Use modal components.
+- All buttons that trigger async actions must show a loading state (disabled + spinner).
+- Color meaning is consistent everywhere: green = good/success, amber = warning, red = over-limit/error.
+
+### Responsive Design
+- Mobile-first: write base styles for mobile, use `md:` and `lg:` for larger screens.
+- Test every layout at 375px, 768px, and 1280px widths mentally before writing.
+- Sidebar collapses to bottom nav on mobile.
+- Never hide critical functionality on mobile. Reduce it, don't hide it.
+
+---
+
+## 14. PERFORMANCE RULES
+
+- Never `SELECT *` from large tables. Select only the columns you need.
+- Paginate all list endpoints. Default page size: 20. Never return unbounded lists.
+- Debounce search/filter inputs by 300ms before firing API calls.
+- Memoize expensive React computations with `useMemo`. Memoize callback props with `useCallback`.
+- Lazy-load heavy components (charts, large tables) using Next.js `dynamic()`.
+- Never block the main thread with synchronous operations.
+
+---
+
+## 15. ENVIRONMENT & CONFIG RULES
+
+- There are exactly two environments: `development` and `production`.
+- All environment-specific behavior must be gated on `settings.ENVIRONMENT`.
+- In production: debug mode OFF, detailed error messages OFF, CORS locked down.
+- Never deploy with `ENVIRONMENT=development` in production.
+- Frontend env vars exposed to browser must be prefixed `NEXT_PUBLIC_`. All others are server-only.
+- When adding a new env var: add it to `.env` (backend) or `.env.local` (frontend) AND document it in the README.
+
+---
+
+## 16. WHAT TO DO WHEN STUCK
+
+If you are unsure how to implement something:
+1. State clearly: "I'm unsure about [specific thing]. Here are two approaches: [A] vs [B]."
+2. Recommend one with reasoning.
+3. Wait for confirmation before writing code.
+
+Never guess and generate 100 lines of code that might be wrong direction.
+Never silently pick a different approach than what the PRD specifies.
+If the PRD and a prompt conflict, flag the conflict and ask which takes precedence.
+
+---
+
+## 17. WHAT NEVER TO DO (ANTI-PATTERNS)
+
+- âŒ Never use `console.log` for debugging in committed frontend code. Use proper logging or remove it.
+- âŒ Never use `any` type in TypeScript.
+- âŒ Never use raw SQL strings in SQLAlchemy.
+- âŒ Never swallow exceptions silently (empty catch blocks).
+- âŒ Never store secrets in code or commit `.env` files.
+- âŒ Never use `eval()` or `exec()` anywhere.
+- âŒ Never disable ESLint rules with `// eslint-disable` without a comment explaining why.
+- âŒ Never use `dangerouslySetInnerHTML` unless rendering sanitized markdown. Never with user input.
+- âŒ Never call OpenAI from the frontend. All AI calls go through the backend.
+- âŒ Never use `time.sleep()` in FastAPI route handlers or Celery tasks in a blocking way.
+- âŒ Never mutate state directly in React. Always use setter functions.
+- âŒ Never deploy without running `alembic upgrade head` on the production DB first.
+- âŒ Never use `DROP TABLE` in migrations without explicit confirmation from the user.
+- âŒ Never generate fake/mock data in production code paths. Mocks live in tests only.
+- âŒ Never skip profile ownership checks on any database write operation.
+
+---
+
+## 18. RESPONSE FORMAT FOR CODE GENERATION
+
+When generating code, always follow this structure:
+
+1. **What I'm doing:** One sentence explaining the change.
+2. **File(s) being created/modified:** List them.
+3. **The code:** Clean, complete, no placeholders.
+4. **How to verify:** Exact command or action to confirm it works.
+5. **What NOT to do next:** Any common mistake to avoid.
+
+Example:
+```
+**What I'm doing:** Creating the SQLAlchemy User model.
+
+**File:** backend/app/models/user.py
+
+[code here]
+
+**How to verify:** Run `alembic revision --autogenerate -m "add_users"` and check the generated migration file has a `users` table.
+
+**What NOT to do next:** Don't run the migration yet â€” wait until all models in Phase 1 are created so we do one migration for all tables.
+```
+
+---
+
+## 19. MODULAR COMPONENT ARCHITECTURE
+
+This is the most important UI rule. Every single UI element must be a reusable, prop-driven component.
+Never write one-off UI in a page file. If you are writing JSX that is more than 10 lines inside a page, it belongs in a component.
+
+### 19.1 The Golden Rule of Components
+**If the same visual pattern appears more than once â€” or could appear more than once â€” it is a component, not inline JSX.**
+
+Examples of things that are ALWAYS components, never inline:
+- Buttons (every variant)
+- Input fields
+- Modals
+- Tables
+- Progress bars
+- Cards
+- Badges / pills
+- Toggles
+- Tabs
+- Skeletons / loading states
+- Empty states
+- Toasts / notifications
+- Avatars
+- Steppers
+
+### 19.2 Component File Structure
+
+All reusable components live under `frontend/components/` organized by category:
+
+```
+frontend/components/
+â”œâ”€â”€ ui/                        # Primitive, fully generic components
+â”‚   â”œâ”€â”€ Button.tsx
+â”‚   â”œâ”€â”€ Input.tsx
+â”‚   â”œâ”€â”€ Textarea.tsx
+â”‚   â”œâ”€â”€ Select.tsx
+â”‚   â”œâ”€â”€ Toggle.tsx
+â”‚   â”œâ”€â”€ Modal.tsx
+â”‚   â”œâ”€â”€ Tabs.tsx
+â”‚   â”œâ”€â”€ Table.tsx
+â”‚   â”œâ”€â”€ Badge.tsx
+â”‚   â”œâ”€â”€ Avatar.tsx
+â”‚   â”œâ”€â”€ Card.tsx
+â”‚   â”œâ”€â”€ Skeleton.tsx
+â”‚   â”œâ”€â”€ Toast.tsx
+â”‚   â”œâ”€â”€ ProgressBar.tsx
+â”‚   â”œâ”€â”€ Stepper.tsx
+â”‚   â””â”€â”€ EmptyState.tsx
+â”œâ”€â”€ icons/                     # All SVG icons as React components
+â”‚   â”œâ”€â”€ index.ts               # Re-exports all icons
+â”‚   â”œâ”€â”€ IconDashboard.tsx
+â”‚   â”œâ”€â”€ IconPlan.tsx
+â”‚   â”œâ”€â”€ IconTrack.tsx
+â”‚   â”œâ”€â”€ IconStats.tsx
+â”‚   â”œâ”€â”€ IconProfile.tsx
+â”‚   â”œâ”€â”€ IconPlus.tsx
+â”‚   â”œâ”€â”€ IconEdit.tsx
+â”‚   â”œâ”€â”€ IconDelete.tsx
+â”‚   â”œâ”€â”€ IconCheck.tsx
+â”‚   â”œâ”€â”€ IconChevron.tsx
+â”‚   â”œâ”€â”€ IconFire.tsx           # Calorie / weight loss
+â”‚   â”œâ”€â”€ IconMuscle.tsx         # Muscle gain
+â”‚   â”œâ”€â”€ IconDumbbell.tsx       # Gym / strength
+â”‚   â”œâ”€â”€ IconLeaf.tsx           # Vegetarian
+â”‚   â”œâ”€â”€ IconMeal.tsx
+â”‚   â”œâ”€â”€ IconWeight.tsx
+â”‚   â”œâ”€â”€ IconWarning.tsx
+â”‚   â”œâ”€â”€ IconClose.tsx
+â”‚   â”œâ”€â”€ IconGoogle.tsx         # Google OAuth button
+â”‚   â”œâ”€â”€ IconRefresh.tsx
+â”‚   â””â”€â”€ IconArrow.tsx
+â”œâ”€â”€ layout/                    # App shell components
+â”‚   â”œâ”€â”€ Sidebar.tsx
+â”‚   â”œâ”€â”€ BottomNav.tsx
+â”‚   â”œâ”€â”€ Header.tsx
+â”‚   â””â”€â”€ ProfileSwitcher.tsx
+â”œâ”€â”€ onboarding/                # Onboarding-specific components
+â”œâ”€â”€ plan/                      # Plan screen components
+â”œâ”€â”€ track/                     # Tracking screen components
+â””â”€â”€ stats/                     # Stats screen components
+```
+
+### 19.3 Component Props Contract
+
+Every component must:
+- Define a TypeScript `interface` or `type` for its props â€” never use inline prop types.
+- Export the props type alongside the component so consumers can extend it.
+- Have sensible defaults for optional props via default parameter values.
+- Accept `className?: string` prop for style overrides where applicable (ui/ components).
+- Accept `children?: React.ReactNode` where the component wraps content.
+
+**Example â€” correct pattern:**
+```tsx
+// components/ui/Button.tsx
+
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+export type ButtonSize = 'sm' | 'md' | 'lg';
+
+export interface ButtonProps {
+  label: string;
+  onClick?: () => void;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  isLoading?: boolean;
+  isDisabled?: boolean;
+  icon?: React.ReactNode;       // accepts an SVG icon component
+  iconPosition?: 'left' | 'right';
+  type?: 'button' | 'submit' | 'reset';
+  className?: string;
+}
+
+export const Button = ({
+  label,
+  onClick,
+  variant = 'primary',
+  size = 'md',
+  isLoading = false,
+  isDisabled = false,
+  icon,
+  iconPosition = 'left',
+  type = 'button',
+  className = '',
+}: ButtonProps) => {
+  // implementation
+};
+```
+
+**Example â€” correct pattern for a page using the Button:**
+```tsx
+// app/(app)/dashboard/[profileId]/page.tsx
+import { Button } from '@/components/ui/Button';
+import { IconPlus } from '@/components/icons';
+
+// âœ… Correct â€” reusable component with props
+<Button label="Add Meal" icon={<IconPlus />} onClick={handleAddMeal} />
+
+// âŒ Wrong â€” one-off inline JSX in a page
+<button className="bg-green-500 px-4 py-2 rounded" onClick={handleAddMeal}>
+  + Add Meal
+</button>
+```
+
+### 19.4 Component Composition Rules
+
+- Build **specific** components by composing **generic** ones â€” never by duplicating them.
+- Example: `MacroProgressBar` is built using the generic `ProgressBar` component with specific props.
+- Example: `ProfileCard` is built using the generic `Card` component with profile-specific content.
+- Never copy-paste a component and slightly modify it. Add a prop to handle the variation instead.
+- If a component needs more than 3 visual variants, consider splitting into sub-components or using a `variant` prop pattern.
+
+### 19.5 Props Over Conditionals
+
+- Prefer passing data as props over writing conditionals inside components that check for a context.
+- Components should not import and call API hooks directly (except page-level and layout components).
+- Data flows DOWN via props. Events flow UP via callback props (`onSubmit`, `onChange`, `onDelete`).
+
+**Example â€” correct:**
+```tsx
+// âœ… Dumb, reusable component
+<MacroCard
+  label="Protein"
+  consumed={142}
+  target={180}
+  unit="g"
+  color="accent"
+/>
+```
+
+**Example â€” wrong:**
+```tsx
+// âŒ Component fetches its own data â€” not reusable
+const MacroCard = () => {
+  const { data } = useProfileMacros(); // tightly coupled
+  return <div>{data.protein}</div>;
+};
+```
+
+### 19.6 When to Split a Component
+
+Split a component into smaller sub-components when:
+- It exceeds 80 lines of JSX.
+- It has more than 3 internal `useState` hooks.
+- A section of it is independently testable.
+- A section of it could be reused elsewhere (even hypothetically).
+
+---
+
+## 20. SVG ICON SYSTEM
+
+### 20.1 The Rule
+**Zero external icon libraries (no lucide-react, no heroicons, no react-icons).** Every icon is a custom SVG React component stored in `frontend/components/icons/`. This gives full control over size, color, stroke weight, and animation without pulling in heavy dependencies.
+
+### 20.2 SVG Component Standard
+
+Every icon component must follow this exact pattern:
+
+```tsx
+// frontend/components/icons/IconDumbbell.tsx
+
+import React from 'react';
+
+export interface IconProps {
+  size?: number;           // width and height in px, default 24
+  color?: string;          // stroke or fill color, default 'currentColor'
+  strokeWidth?: number;    // default 1.5
+  className?: string;      // for Tailwind overrides
+  'aria-label'?: string;   // for accessibility
+}
+
+export const IconDumbbell = ({
+  size = 24,
+  color = 'currentColor',
+  strokeWidth = 1.5,
+  className = '',
+  'aria-label': ariaLabel,
+}: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke={color}
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-label={ariaLabel}
+    aria-hidden={!ariaLabel}
+    role={ariaLabel ? 'img' : undefined}
+  >
+    {/* SVG path here */}
+    <path d="M6 4v16M18 4v16M4 8h4M16 8h4M4 16h4M16 16h4M8 8h8v8H8z" />
+  </svg>
+);
+```
+
+### 20.3 Icon Index File
+
+All icons must be re-exported from a single index file so imports are always clean:
+
+```tsx
+// frontend/components/icons/index.ts
+
+export { IconDashboard } from './IconDashboard';
+export { IconPlan } from './IconPlan';
+export { IconTrack } from './IconTrack';
+export { IconStats } from './IconStats';
+export { IconProfile } from './IconProfile';
+export { IconPlus } from './IconPlus';
+export { IconEdit } from './IconEdit';
+export { IconDelete } from './IconDelete';
+export { IconCheck } from './IconCheck';
+export { IconChevron } from './IconChevron';
+export { IconFire } from './IconFire';
+export { IconMuscle } from './IconMuscle';
+export { IconDumbbell } from './IconDumbbell';
+export { IconLeaf } from './IconLeaf';
+export { IconMeal } from './IconMeal';
+export { IconWeight } from './IconWeight';
+export { IconWarning } from './IconWarning';
+export { IconClose } from './IconClose';
+export { IconGoogle } from './IconGoogle';
+export { IconRefresh } from './IconRefresh';
+export { IconArrow } from './IconArrow';
+
+// Re-export the shared props type so consumers can use it
+export type { IconProps } from './IconDumbbell';
+```
+
+**Usage anywhere in the app:**
+```tsx
+// âœ… Always import from the index
+import { IconDumbbell, IconFire, IconCheck } from '@/components/icons';
+
+// âŒ Never import directly from the file
+import { IconDumbbell } from '@/components/icons/IconDumbbell';
+```
+
+### 20.4 Using Icons in Components
+
+Icons must be passed as React nodes (not strings, not enum values):
+
+```tsx
+// âœ… Correct â€” icon is a rendered component
+<Button label="Add Meal" icon={<IconPlus size={18} />} />
+
+// âœ… Correct â€” icon used standalone with color from parent
+<IconFire size={20} className="text-[#00FF87]" />
+
+// âœ… Correct â€” icon with accessible label
+<IconDelete size={20} aria-label="Delete meal" />
+
+// âŒ Wrong â€” passing string icon name
+<Button label="Add Meal" icon="plus" />
+
+// âŒ Wrong â€” using an emoji as an icon
+<Button label="ðŸ”¥ Add Meal" />
+```
+
+### 20.5 Icon Sizing Convention
+
+Use these standard sizes consistently:
+- `12` â€” tiny labels, badges
+- `16` â€” inline text icons, tag inputs
+- `18` â€” button icons
+- `20` â€” nav icons, list item icons
+- `24` â€” default, standalone icons
+- `32` â€” empty state illustrations (use alongside text)
+- `48` â€” hero/feature icons on onboarding cards
+
+### 20.6 No Image Files for Icons
+
+- Never use `.png`, `.jpg`, or `.webp` for icons or logos.
+- Never use `<Image>` from Next.js for icons.
+- The only acceptable image files are: user-uploaded profile photos, and any AI-generated illustration (if added in future). All UI iconography is SVG components.
+
+### 20.7 Illustrations for Empty States
+
+Empty state illustrations are also SVG components, stored in:
+```
+frontend/components/illustrations/
+â”œâ”€â”€ IllustrationNoMeals.tsx
+â”œâ”€â”€ IllustrationNoPlan.tsx
+â”œâ”€â”€ IllustrationNoStats.tsx
+â””â”€â”€ IllustrationNoProfiles.tsx
+```
+
+They follow the same `IconProps` pattern but with larger default size (120) and may use `fill` instead of `stroke`.
+
+---
+
+*These rules apply to every response. No exceptions. No "just this once".*
+
