@@ -12,6 +12,12 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
+from app.routers import auth as auth_router
+from app.routers import onboarding as onboarding_router
+from app.routers import plans as plans_router
+from app.routers import profiles as profiles_router
+from app.routers import stats as stats_router
+from app.routers import track as track_router
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +57,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router.router, prefix="/api/v1")
+app.include_router(profiles_router.router, prefix="/api/v1")
+app.include_router(onboarding_router.router, prefix="/api/v1")
+app.include_router(plans_router.router, prefix="/api/v1")
+app.include_router(track_router.router, prefix="/api/v1")
+app.include_router(stats_router.router, prefix="/api/v1")
 
 
 @app.get("/health", response_model=HealthResponse)

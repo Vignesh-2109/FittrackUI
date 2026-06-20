@@ -16,6 +16,7 @@ if str(_BACKEND_ROOT) not in sys.path:
 
 from app.config import settings  # noqa: E402
 from app.database import Base  # noqa: E402
+import app.models  # noqa: E402, F401 — register metadata for autogenerate
 
 config = context.config
 

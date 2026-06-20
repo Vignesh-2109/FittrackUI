@@ -7,6 +7,7 @@ Next.js 14 (App Router) + TypeScript + Tailwind CSS. See root [`README.md`](../R
 - Next.js 14 App Router
 - TypeScript (`strict: true`)
 - Tailwind CSS 3.x
+- Sonner (toasts) + Lucide React (icons)
 
 ## Folder structure
 
@@ -18,6 +19,15 @@ Next.js 14 (App Router) + TypeScript + Tailwind CSS. See root [`README.md`](../R
 ## Adding a page
 
 Create a file under `app/`, e.g. `app/(app)/profiles/page.tsx`. Prefer server components for data loading; use `"use client"` only when you need browser-only APIs or local state.
+
+The `(app)` group includes a segment **`error.tsx`** (error boundary) and **`loading.tsx`** (suspense fallback). Per-profile email reminder settings live at **`/profiles/[profileId]/settings`** (Phase 10).
+
+## UI system
+
+- **Tokens** — `app/globals.css` + `tailwind.config.ts` (`ink`, `accent`, `danger`, card shadows, shimmer skeleton).
+- **Toasts** — [Sonner](https://github.com/emilkowalski/sonner) via `components/providers/ToastHost.tsx` (mounted from `app/layout.tsx`).
+- **Icons** — [Lucide](https://lucide.dev/) for navigation, empty states, and primary actions.
+- **Primitives** — `components/ui/` (`Card`, `Skeleton`, `Alert`), `components/layout/PageHeader.tsx`, `components/nav/AppNavLink.tsx`, `lib/field-styles.ts` for shared field chrome.
 
 ## How AI data reaches the UI
 

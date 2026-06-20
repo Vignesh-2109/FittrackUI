@@ -179,7 +179,7 @@ fittrack-ai/
 - Every protected API endpoint must call `get_current_user` dependency.
 - Profile ownership must be verified on EVERY profile route: `if profile.user_id != current_user.id: raise HTTPException(403)`. Never trust the client-provided profile ID alone.
 - JWT tokens must have expiry. Default is 7 days as per config. Never set to `None` or 0.
-- Passwords must be hashed with bcrypt via `passlib`. Never store plain text passwords.
+- Passwords must be hashed with **bcrypt** (via the `bcrypt` package). Never store plain text passwords.
 - Never return password hashes in any API response. Explicitly exclude them in Pydantic schemas.
 - Google OAuth tokens from NextAuth must never be forwarded to the backend. Backend issues its own JWT after verifying the user.
 
